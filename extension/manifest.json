@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Custom Start Page",
+  "description": "Place bookmarks anywhere on your Safari new-tab page.",
+  "version": "1.2.0",
+  "icons": {
+    "32": "start-page-icon.png",
+    "64": "extension-icon.png"
+  },
+  "chrome_url_overrides": {
+    "newtab": "start.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' data: blob: https: http:; connect-src 'none'"
+  }
+}

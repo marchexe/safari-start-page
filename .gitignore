@@ -1,0 +1,11 @@
+/build/
+/local-data/
+/node_modules/
+.DS_Store
+__pycache__/
+.env
+.env.*
+!.env.example
+Safari Export *.zip
+Safari Bookmarks.html
+start-page-settings.json
