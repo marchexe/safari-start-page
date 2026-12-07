@@ -66,7 +66,41 @@ Clone the repository or extract its ZIP from GitHub. Load the `extension` folder
 
 Safari removes temporary extensions after 24 hours or when you quit. **Allow Unsigned Extensions** does not restore a removed temporary registration. Export settings while the temporary extension is still enabled. [Apple’s local installation instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
 
-### Install a persistent macOS app
+### Install on your Mac with a free Xcode Personal Team
+
+This local installation uses an Apple Development signature and keeps Safari’s unsigned-extension setting off. It requires full Xcode and a free Apple Account. Apple’s Personal Team is for development on your own devices. See the Developer ID section below for distribution. [Apple’s Personal Team instructions](https://developer.apple.com/help/account/basics/about-your-developer-account)
+
+1. In **Xcode → Settings → Apple Accounts**, sign in and select your **Personal Team**. Under **Manage Certificates**, add an **Apple Development** certificate if Xcode hasn’t already created one. [Apple’s signing identity instructions](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
+2. From a Git checkout, run `./scripts/prepare-macos-app.sh` and open the generated project under `build/`. On both targets, open **Signing & Capabilities**, enable **Automatically manage signing**, and select the same **Personal Team**. Verify that the app bundle ID is `local.customstartpage` and the extension bundle ID is `local.customstartpage.Extension`. Correct the generated app ID in **Build Settings → Product Bundle Identifier** if Xcode used a different value.
+3. Select the macOS scheme and **My Mac**, then use **Product → Build**. In the Products group, use **Show in Finder** to locate the built `Custom Start Page.app`. Copy it to `~/Applications` and open that copy once to register the extension. Leave the app in that location.
+4. In **Safari → Settings → Extensions**, enable **Custom Start Page** for the Safari profile you use and accept its new-tab permission. In **General**, set **New tabs open with** and **New windows open with** to **Custom Start Page**. Keep **Allow unsigned extensions** off under **Developer**. Quit and reopen Safari. Verify that the page loads and that typing after ⌘T or ⌘N reaches Safari’s Smart Search field.
+
+If you also installed the standalone app, you can leave its localhost URL in Safari’s **Homepage** field. Selecting **Homepage** again for tabs or windows switches back to it without reinstalling.
+
+#### Check and renew the Apple Development certificate
+
+The Personal Team build tested for v1.2.1 used a certificate valid for one year and contained no embedded provisioning profile. Apple’s seven-day limit applies when a Personal Team provisioning profile is required. Check the actual certificate dates and whether either of your bundles includes a profile. [Apple’s macOS provisioning notes](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)
+
+```sh
+app="$HOME/Applications/Custom Start Page.app"
+extension="$app/Contents/PlugIns/Custom Start Page Extension.appex"
+scratch=$(mktemp -d)
+codesign --verify --deep --strict "$app"
+for bundle in "$app" "$extension"; do
+  codesign -dv --verbose=4 "$bundle" 2>&1 | grep -E '^Authority=|^TeamIdentifier='
+  codesign -d --extract-certificates="$scratch/cert" "$bundle"
+  openssl x509 -inform der -in "$scratch/cert0" -noout -dates
+  if [ -f "$bundle/Contents/embedded.provisionprofile" ]; then
+    security cms -D -i "$bundle/Contents/embedded.provisionprofile" > "$scratch/profile.plist"
+    plutil -extract ExpirationDate raw -o - "$scratch/profile.plist"
+  fi
+done
+rm -rf "$scratch"
+```
+
+Before the certificate expires, export a settings backup from **Edit → Page Settings → Export…**. In Xcode’s **Manage Certificates**, obtain a fresh **Apple Development** certificate on the same Personal Team. Rebuild both targets with the same bundle IDs and verify that the new build shows the later expiration date. Quit Safari, replace the installed app with the newly signed copy at the same path, then open the app and reopen Safari. Check that the extension remains enabled, that your settings load, and that ⌘T and ⌘N still focus Smart Search. If Safari opens with empty settings, use **Import…** to restore the export.
+
+### Distribute a macOS app with Developer ID
 
 Use Apple’s Developer ID distribution method to run the extension outside the App Store without the temporary timer or the unsigned-extension setting. You need full Xcode and access to an Apple Developer Program team with a **Developer ID Application** certificate and its private key in your Keychain. [Apple’s outside-App-Store distribution instructions](https://developer.apple.com/documentation/safariservices/distributing-your-safari-web-extension)
 
@@ -108,7 +142,7 @@ To match a custom Safari wallpaper, upload the same original picture in **Page S
 
 ## Data and privacy
 
-Bookmarks, wallpaper, uploaded icons, and saved layouts stay in local IndexedDB in extension mode and in the private settings file in standalone mode. Neither mode requires an account or collects telemetry. Automatic favicons are loaded directly from the bookmarked site. A failed icon lookup shows the bookmark’s initial.
+Bookmarks, wallpaper, uploaded icons, and saved layouts stay in Safari’s local extension storage in extension mode and in the private settings file in standalone mode. The extension requests storage and unlimited storage so wallpaper and icons fit alongside settings. On first run after upgrading, it copies any settings still available in the previous IndexedDB store. If Safari no longer exposes that store, import a JSON backup. Neither mode requires an account or collects telemetry. Automatic favicons are loaded directly from the bookmarked site. A failed icon lookup shows the bookmark’s initial.
 
 JSON backups include bookmarks and uploaded images. Keep personal backups, archives, and images outside the repository or in the ignored `local-data/` folder.
 
@@ -119,4 +153,4 @@ npm test
 python3 tests/safari.py
 ```
 
-The Python runner opens the shipped page in installed Safari on a temporary loopback origin. It checks placement, snapping, resizing, IndexedDB persistence through reload, uploads, edits, deletion, and backup restore. The fixture dispatches pointer events to exercise drag logic. Use the installed extension to verify Safari’s override prompt, **⌘T**, and physical pointer capture.
+The Python runner opens the shipped page in installed Safari on a temporary loopback origin. It checks placement, snapping, resizing, IndexedDB persistence through reload, uploads, edits, deletion, and backup restore. The fixture dispatches pointer events to exercise drag logic. Use the installed extension to verify Safari’s override prompt, Smart Search focus after **⌘T** and **⌘N**, settings persistence after quitting Safari, and physical pointer capture.

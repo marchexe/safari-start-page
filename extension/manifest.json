@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Custom Start Page",
   "description": "Place bookmarks anywhere on your Safari new-tab page.",
-  "version": "1.2.0",
+  "version": "1.2.1",
+  "permissions": ["storage", "unlimitedStorage"],
   "icons": {
     "32": "start-page-icon.png",
     "64": "extension-icon.png"
