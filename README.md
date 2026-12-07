@@ -1,6 +1,6 @@
 # Custom Start Page for Safari
 
-A local-first Safari Web Extension for macOS. Arrange bookmarks freely, leave space for a wallpaper, and save layouts for later. The page starts empty. Use **Edit** in the bottom-right corner to add bookmarks or import Safari Favorites.
+A local-first Start Page for Safari on macOS, available as a standalone localhost app or a Safari Web Extension. Arrange bookmarks freely, leave space for a wallpaper, and save layouts for later. A fresh setup starts empty. Use **Edit** in the bottom-right corner to add bookmarks or import Safari Favorites.
 
 The extension has no build step or runtime dependencies. The installation and browser tests were verified in Safari 27.2 on macOS.
 
@@ -19,7 +19,42 @@ Safari supports the public `chrome_url_overrides.newtab` key. After you approve 
 
 ## Install on macOS
 
-### Load the extension folder directly
+### Install the standalone localhost app
+
+The standalone mode serves the same Start Page interface in Safari and stores settings in a private folder on your Mac. It uses Node.js 22 or later, with no npm dependencies or Safari extension to enable.
+
+```sh
+node local-app/install.mjs 17382
+```
+
+For a first install, pass a settings export as the second argument to restore it. Subsequent installs keep the existing settings. The port is configurable. If it is occupied by another service, pick a different port and use it in the Safari homepage URL.
+
+```sh
+node local-app/install.mjs 17382 "/path/to/start-page-settings.json"
+```
+
+The installer starts the service immediately and registers `~/Library/LaunchAgents/local.customstartpage.web.plist` to start it automatically at login. The service listens only on `127.0.0.1`. In **Safari → Settings → General**, set the homepage to `http://127.0.0.1:17382/` and choose **Homepage** for both **New windows open with** and **New tabs open with**.
+
+After login, open a new Safari tab and window to check the homepage. If Safari cannot connect, check the LaunchAgent and its log.
+
+```sh
+launchctl print "gui/$(id -u)/local.customstartpage.web"
+tail -n 40 "$HOME/Library/Application Support/Custom Start Page/launch.log"
+```
+
+If you move or remove the Node.js installation used by the LaunchAgent, rerun the installer with the same port from your current Node.js installation. The existing settings stay in place. The page, wallpaper, and saved custom icons use local data. Opening a bookmarked website or looking up an automatic website icon can require internet access.
+
+### Back up and recover the standalone app
+
+The current settings file is `~/Library/Application Support/Custom Start Page/data/settings.json`. The app creates an initial backup, saves a copy of the previous settings before each change, and retains up to 25 snapshots in the adjacent `backups/` folder. Each JSON snapshot includes bookmarks, positions, named layouts, appearance, and uploaded images.
+
+- **Save a portable copy.** In Safari, use **Edit → Page Settings → Export…** and store the JSON separately from the app data.
+- **Restore a previous state.** Use **Edit → Page Settings → Import…**, choose a snapshot or exported JSON, and confirm **Replace**. The app backs up the current state before replacing it.
+- **Recover when a damaged settings file prevents startup.** Preserve the damaged file by moving it out of the app’s `data` folder. Copy a known-good snapshot to that folder as `settings.json`, then rerun the installer on the same port. Keep the original snapshot. On a fresh installation, you can pass the snapshot path directly to the installer as shown above.
+
+Keep personal exports and copies of app data outside the repository or under the ignored `local-data/` folder.
+
+### Load the extension folder for development
 
 Clone the repository or extract its ZIP from GitHub. Load the `extension` folder inside it.
 
@@ -29,22 +64,33 @@ Clone the repository or extract its ZIP from GitHub. Load the `extension` folder
 4. In **Settings → General**, select **Custom Start Page** under **New tabs open with**. You can also select it under **New windows open with**.
 5. Open a regular Safari window in the enabled profile and press **⌘T**. A muted background and **Edit** button should appear. If the built-in page still opens, confirm the extension is enabled for that profile and check whether another extension controls new tabs.
 
-Safari removes temporary extensions after 24 hours or when you quit. Export settings before removing or reinstalling the extension so you can restore them if Safari assigns a fresh extension storage area. [Apple’s local installation instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
+Safari removes temporary extensions after 24 hours or when you quit. **Allow Unsigned Extensions** does not restore a removed temporary registration. Export settings while the temporary extension is still enabled. [Apple’s local installation instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
 
-### Keep a local app installed between Safari launches
+### Install a persistent macOS app
 
-Install and open the full Xcode app once. From this repository, generate a macOS app and extension with Apple’s packager:
+Use Apple’s Developer ID distribution method to run the extension outside the App Store without the temporary timer or the unsigned-extension setting. You need full Xcode and access to an Apple Developer Program team with a **Developer ID Application** certificate and its private key in your Keychain. [Apple’s outside-App-Store distribution instructions](https://developer.apple.com/documentation/safariservices/distributing-your-safari-web-extension)
 
 ```sh
-xcrun safari-web-extension-packager "$PWD/extension" \
-  --macos-only --swift --app-name "Custom Start Page" \
-  --bundle-identifier local.customstartpage \
-  --project-location "$PWD/build"
+./scripts/prepare-macos-app.sh
 ```
 
-If `xcrun` cannot find the packager, select the full Xcode installation under **Xcode → Settings → Locations → Command Line Tools** and retry. In the generated project, use **Sign to Run Locally** with **Team** set to **None** for both targets. Run the containing macOS app, then enable **Allow unsigned extensions** under **Safari → Settings → Developer** and enable the extension in Safari. For an unsigned local build Safari resets the allowance at quit. The containing app can stay installed, and Safari requires you to allow unsigned extensions again the next time it launches. This route uses local signing and does not require App Store submission. [Apple’s packager documentation](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari) · [Apple’s local signing example](https://developer.apple.com/documentation/safariservices/building-and-testing-a-safari-web-extension)
+1. If Xcode’s packager is unavailable, select the full Xcode installation under **Xcode → Settings → Locations → Command Line Tools**. The script packages the tracked extension source and generates an isolated Xcode project under `build/`. [Apple’s packager documentation](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+2. Open the generated project. Set the same developer team for the app and embedded extension targets. Select the macOS app scheme, choose **Product → Archive**, then **Distribute App → Developer ID** in Organizer. Submit for notarization and export the notarized app. [Apple’s Xcode notarization instructions](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+3. Verify the exported app, then move it to **Applications** and open it once to register the embedded extension. In **Safari → Settings → Extensions**, enable **Custom Start Page** for the profile you use. Select it in **General** for new tabs and windows as desired.
 
-For ongoing use without the temporary-extension timer or the unsigned allowance, Apple documents distributing the containing macOS app outside the App Store with **Developer ID** signing and notarization. This requires full Xcode and access to a paid Apple Developer Program team with a Developer ID Application certificate. Archive the macOS app in Xcode, use the Developer ID distribution option to sign and notarize it, then install and launch the app locally. Enable its extension in Safari and select it in General. Export settings from the temporary extension first and import them into the packaged build. [Apple’s outside-App-Store distribution instructions](https://developer.apple.com/documentation/safariservices/distributing-your-safari-web-extension)
+```sh
+# Verify before installing.
+./scripts/verify-macos-app.sh "/path/to/Custom Start Page.app"
+
+# Verify the installed copy after the first launch.
+./scripts/verify-macos-app.sh "/Applications/Custom Start Page.app" --registered
+```
+
+Verification checks the app and extension signatures, matching Developer ID teams, the stapled notarization ticket, Gatekeeper acceptance, and the installed extension’s PlugInKit registration. After initial setup, quit and reopen Safari with **Allow Unsigned Extensions** off. Open a new tab and confirm the page and its data load. Repeat after reboot to verify the installation on your Mac. For subsequent releases, keep the same app and extension bundle identifiers and signing team.
+
+### Transfer settings to the installed app
+
+The temporary and packaged extensions can have separate storage. Before quitting Safari or removing a temporary copy, export a full JSON backup through **Edit → Page Settings → Export…** and save it outside the extension folder. In the signed extension, use **Import…** to restore the most recent full JSON backup. JSON import replaces the target extension’s settings after confirmation. The Safari bookmarks HTML export is for adding bookmarks and contains no extension layout, presets, or wallpaper.
 
 ## Use the page
 
@@ -62,7 +108,7 @@ To match a custom Safari wallpaper, upload the same original picture in **Page S
 
 ## Data and privacy
 
-Bookmarks, wallpaper, uploaded icons, and saved layouts stay in the extension’s local IndexedDB storage. The extension uses no account, backend, telemetry, browser permissions, or host permissions. Automatic favicons are loaded directly from the bookmarked site. A failed icon lookup shows the bookmark’s initial.
+Bookmarks, wallpaper, uploaded icons, and saved layouts stay in local IndexedDB in extension mode and in the private settings file in standalone mode. Neither mode requires an account or collects telemetry. Automatic favicons are loaded directly from the bookmarked site. A failed icon lookup shows the bookmark’s initial.
 
 JSON backups include bookmarks and uploaded images. Keep personal backups, archives, and images outside the repository or in the ignored `local-data/` folder.
 
